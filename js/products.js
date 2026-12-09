@@ -1,22 +1,189 @@
-(()=>{
-const {P}=FS,$=id=>document.getElementById(id),SZ=FS.S.sizes||['৮×১০ ইঞ্চি','১২×১৮ ইঞ্চি'];
-let G=P.slice(),li=0,cat='';
-const CS=[...new Set(P.map(p=>p.cat).filter(Boolean))];
-function chips(){const c=$('cats');if(!CS.length){c.hidden=true;return}c.hidden=false;c.innerHTML=['',...CS].map(x=>'<button type="button" class="chip'+(x===cat?' on':'')+'" data-c="'+esc(x)+'" aria-pressed="'+(x===cat)+'">'+(x?esc(x):'সব')+'</button>').join('')}
-function draw(){G=P.filter(p=>!cat||p.cat===cat);const m=$('sort').value;if(m==='lo')G.sort((a,b)=>a.prices[0]-b.prices[0]);if(m==='hi')G.sort((a,b)=>b.prices[0]-a.prices[0]);
- $('grid').innerHTML=G.map((p,i)=>'<button type="button" class="card" data-i="'+i+'" aria-label="'+esc(p.name)+' বিস্তারিত">'+thumb(p)+'<h3>'+esc(p.name)+'</h3><div class="p">'+tk(p.prices[0])+' থেকে</div><span class="btn sm">বিস্তারিত দেখুন</span></button>').join('')||'<p class="sub">শীঘ্রই নতুন ফ্রেম আসছে।</p>'}
-$('sort').onchange=draw;$('cats').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;cat=b.dataset.c;chips();draw()});chips();draw();
-const lb=$('lb'),box=$('lbbox');
-function show(i){if(!G.length)return;li=(i+G.length)%G.length;const p=G[li];box.classList.remove('z');box.innerHTML=thumb(p);$('lbc').textContent=bn(li+1)+' / '+bn(G.length);
- $('lbinfo').innerHTML=(p.cat?'<small class="tagc">'+esc(p.cat)+'</small>':'')+'<h3>'+esc(p.name)+'</h3><p>'+esc(p.desc)+'</p><ul>'+SZ.map((s,k)=>'<li><span>'+esc(s)+'</span><b>'+tk(p.prices[k])+'</b></li>').join('')+'</ul><a class="btn fill" href="order.html?p='+esc(p.id)+'">এই ফ্রেম অর্ডার করুন</a><p class="lbhint">ছবিতে ট্যাপ করে জুম করুন · ‹ › দিয়ে অন্য ফ্রেম দেখুন</p>'}
-const cl=()=>{lb.classList.remove('on');document.body.style.overflow=''};
-$('grid').addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;show(+c.dataset.i);lb.classList.add('on');document.body.style.overflow='hidden';$('lbx').focus()});
-$('lbx').onclick=cl;$('lbp').onclick=()=>show(li-1);$('lbnx').onclick=()=>show(li+1);
-lb.addEventListener('click',e=>{if(e.target===lb)cl()});
-document.addEventListener('keydown',e=>{if(!lb.classList.contains('on'))return;if(e.key==='Escape')cl();if(e.key==='ArrowLeft')show(li-1);if(e.key==='ArrowRight')show(li+1)});
-const org=e=>{const r=box.getBoundingClientRect();box.style.setProperty('--ox',((e.clientX-r.left)/r.width*100)+'%');box.style.setProperty('--oy',((e.clientY-r.top)/r.height*100)+'%')};
-box.addEventListener('click',e=>{org(e);box.classList.toggle('z')});
-box.addEventListener('pointermove',e=>{if(box.classList.contains('z'))org(e)});
-let tx=null;box.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
-box.addEventListener('touchend',e=>{if(tx==null||box.classList.contains('z'))return;const d=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(d)>60)show(li+(d<0?1:-1))});
+(() => {
+  const { P } = FS;
+  const $ = id => document.getElementById(id);
+  const sizes = FS.S.sizes || ['৮×১০ ইঞ্চি', '১২×১৮ ইঞ্চি'];
+  const categories = [...new Set(P.map(product => product.cat).filter(Boolean))];
+  const categoryList = $('cats');
+  const productGrid = $('grid');
+  const sortSelect = $('sort');
+  const lightbox = $('lb');
+  const lightboxBox = $('lbbox');
+  const closeButton = $('lbx');
+
+  let visibleProducts = P.slice();
+  let currentIndex = 0;
+  let activeCategory = '';
+  let touchStartX = null;
+  let returnFocusTo = null;
+
+  function renderCategories() {
+    if (!categories.length) {
+      categoryList.hidden = true;
+      return;
+    }
+
+    categoryList.hidden = false;
+    categoryList.innerHTML = ['', ...categories]
+      .map(category => {
+        const selected = category === activeCategory;
+        const label = category ? esc(category) : 'সব';
+
+        return `<button type="button" class="chip${selected ? ' on' : ''}" data-c="${esc(category)}" aria-pressed="${selected}">${label}</button>`;
+      })
+      .join('');
+  }
+
+  function renderProducts() {
+    visibleProducts = P.filter(
+      product => !activeCategory || product.cat === activeCategory
+    );
+
+    if (sortSelect.value === 'lo') {
+      visibleProducts.sort((a, b) => a.prices[0] - b.prices[0]);
+    } else if (sortSelect.value === 'hi') {
+      visibleProducts.sort((a, b) => b.prices[0] - a.prices[0]);
+    }
+
+    productGrid.innerHTML = visibleProducts
+      .map(
+        (product, index) => `
+          <button type="button" class="card" data-i="${index}" aria-label="${esc(product.name)} বিস্তারিত">
+            ${thumb(product)}
+            <h3>${esc(product.name)}</h3>
+            <div class="p">${tk(product.prices[0])} থেকে</div>
+            <span class="btn sm">বিস্তারিত দেখুন</span>
+          </button>`
+      )
+      .join('') || '<p class="sub">শীঘ্রই নতুন ফ্রেম আসছে।</p>';
+  }
+
+  function renderProductDetails(product) {
+    const category = product.cat
+      ? `<small class="tagc">${esc(product.cat)}</small>`
+      : '';
+    const prices = sizes
+      .map(
+        (size, index) => `
+          <li><span>${esc(size)}</span><b>${tk(product.prices[index])}</b></li>`
+      )
+      .join('');
+
+    $('lbinfo').innerHTML = `
+      ${category}
+      <h3>${esc(product.name)}</h3>
+      <p>${esc(product.desc)}</p>
+      <ul>${prices}</ul>
+      <a class="btn fill" href="order.html?p=${esc(product.id)}">এই ফ্রেম অর্ডার করুন</a>
+      <p class="lbhint">ছবিতে ট্যাপ করে জুম করুন · ‹ › দিয়ে অন্য ফ্রেম দেখুন</p>`;
+  }
+
+  function showProduct(index) {
+    if (!visibleProducts.length) return;
+
+    currentIndex = (index + visibleProducts.length) % visibleProducts.length;
+    const product = visibleProducts[currentIndex];
+
+    lightboxBox.classList.remove('z');
+    lightboxBox.innerHTML = thumb(product);
+    $('lbc').textContent = `${bn(currentIndex + 1)} / ${bn(visibleProducts.length)}`;
+    renderProductDetails(product);
+  }
+
+  function openLightbox(index, trigger) {
+    returnFocusTo = trigger;
+    showProduct(index);
+    lightbox.classList.add('on');
+    document.body.style.overflow = 'hidden';
+    closeButton.focus();
+  }
+
+  function closeLightbox() {
+    lightbox.classList.remove('on');
+    document.body.style.overflow = '';
+    returnFocusTo?.focus();
+  }
+
+  function setZoomOrigin(event) {
+    const bounds = lightboxBox.getBoundingClientRect();
+    const x = ((event.clientX - bounds.left) / bounds.width) * 100;
+    const y = ((event.clientY - bounds.top) / bounds.height) * 100;
+
+    lightboxBox.style.setProperty('--ox', `${x}%`);
+    lightboxBox.style.setProperty('--oy', `${y}%`);
+  }
+
+  sortSelect.addEventListener('change', renderProducts);
+
+  categoryList.addEventListener('click', event => {
+    const button = event.target.closest('.chip');
+    if (!button) return;
+
+    activeCategory = button.dataset.c;
+    renderCategories();
+    renderProducts();
+  });
+
+  productGrid.addEventListener('click', event => {
+    const card = event.target.closest('.card');
+    if (!card) return;
+
+    openLightbox(Number(card.dataset.i), card);
+  });
+
+  closeButton.addEventListener('click', closeLightbox);
+  $('lbp').addEventListener('click', () => showProduct(currentIndex - 1));
+  $('lbnx').addEventListener('click', () => showProduct(currentIndex + 1));
+
+  lightbox.addEventListener('click', event => {
+    if (event.target === lightbox) closeLightbox();
+  });
+
+  document.addEventListener('keydown', event => {
+    if (!lightbox.classList.contains('on')) return;
+
+    if (event.key === 'Escape') {
+      closeLightbox();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      showProduct(currentIndex - 1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      showProduct(currentIndex + 1);
+    }
+  });
+
+  lightboxBox.addEventListener('click', event => {
+    setZoomOrigin(event);
+    lightboxBox.classList.toggle('z');
+  });
+
+  lightboxBox.addEventListener('pointermove', event => {
+    if (lightboxBox.classList.contains('z')) setZoomOrigin(event);
+  });
+
+  lightboxBox.addEventListener(
+    'touchstart',
+    event => {
+      touchStartX = event.touches[0].clientX;
+    },
+    { passive: true }
+  );
+
+  lightboxBox.addEventListener(
+    'touchend',
+    event => {
+      if (touchStartX === null) return;
+
+      const distance = event.changedTouches[0].clientX - touchStartX;
+      touchStartX = null;
+
+      if (!lightboxBox.classList.contains('z') && Math.abs(distance) > 60) {
+        showProduct(currentIndex + (distance < 0 ? 1 : -1));
+      }
+    },
+    { passive: true }
+  );
+
+  renderCategories();
+  renderProducts();
 })();
